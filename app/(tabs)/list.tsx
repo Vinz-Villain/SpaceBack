@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -174,8 +175,30 @@ export default function ListScreen() {
         items={selectedItems}
         onClose={() => setModalVisible(false)}
         onStart={async () => {
-          await runBatchCompression(selectedItems.map((i) => i.id));
+          const summary = await runBatchCompression(selectedItems.map((i) => i.id));
           setModalVisible(false);
+          const parts: string[] = [];
+          if (summary.completed > 0) {
+            parts.push(`${summary.completed} berhasil (hemat ${formatBytes(summary.savedBytes)})`);
+          }
+          if (summary.optimal > 0) {
+            parts.push(`${summary.optimal} sudah optimal`);
+          }
+          if (summary.failed > 0) {
+            parts.push(`${summary.failed} gagal`);
+          }
+          const extra =
+            summary.lastError && summary.failed > 0
+              ? `\n\nError terakhir: ${summary.lastError}`
+              : summary.deleteWarning
+                ? `\n\nCatatan: ${summary.deleteWarning}`
+                : '';
+          Alert.alert(
+            summary.failed > 0 && summary.completed === 0
+              ? 'Kompresi Gagal'
+              : 'Kompresi Selesai',
+            `${parts.join(' • ') || 'Tidak ada perubahan.'}${extra}`
+          );
         }}
       />
     </View>

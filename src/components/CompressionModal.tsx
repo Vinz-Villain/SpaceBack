@@ -50,7 +50,14 @@ export function CompressionModal({
   const doneCount = queue.filter((q) => q.status === 'done' || q.status === 'optimal').length;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={() => {
+        if (!isCompressing) onClose();
+      }}
+    >
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.handle} />

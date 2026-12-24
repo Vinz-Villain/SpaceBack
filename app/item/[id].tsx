@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Linking,
@@ -14,6 +14,7 @@ import * as MediaLibrary from 'expo-media-library/legacy';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors, Radius, Spacing } from '../../src/theme';
 import { useShrinkStore } from '../../src/store/useShrinkStore';
+import { getActualAssetSizeBytes } from '../../src/lib/compressor';
 import { PresetSelector } from '../../src/components/PresetSelector';
 import { CompressionModal } from '../../src/components/CompressionModal';
 import {
@@ -38,6 +39,7 @@ export default function ItemDetailScreen() {
     runBatchCompression,
     skipItemInSession,
     removeItemFromList,
+    updateItemActualSize,
   } = useShrinkStore();
 
   const [modalVisible, setModalVisible] = useState(false);
@@ -46,6 +48,27 @@ export default function ItemDetailScreen() {
     () => items.find((i) => i.id === decodedId),
     [items, decodedId]
   );
+
+  // Fetch real local file size (still + paired video for Live Photos) when opening Detail screen
+  useEffect(() => {
+    if (!item || !item.isSizeEstimated) return;
+    let active = true;
+    (async () => {
+      try {
+        const result = await getActualAssetSizeBytes(item.id, {
+          shouldDownloadFromNetwork: false,
+        });
+        if (active && result.totalBytes > 0) {
+          updateItemActualSize(item.id, result.totalBytes);
+        }
+      } catch {
+        // Keep estimated size if iCloud asset not yet downloaded
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [item?.id, item?.isSizeEstimated, updateItemActualSize]);
 
   if (!item) {
     return (
@@ -79,11 +102,27 @@ export default function ItemDetailScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await MediaLibrary.deleteAssetsAsync([item.id]);
-              removeItemFromList(item.id);
-              router.back();
-            } catch {
-              // cancelled
+              const deleted = await MediaLibrary.deleteAssetsAsync([item.id]);
+              if (deleted) {
+                removeItemFromList(item.id);
+                router.back();
+              } else {
+                Alert.alert(
+                  'Tidak Terhapus',
+                  'iOS tidak menghapus media ini. Pastikan izin Foto diatur ke "Akses Penuh" di Pengaturan iPhone.',
+                  [
+                    { text: 'Tutup', style: 'cancel' },
+                    { text: 'Buka Pengaturan', onPress: () => Linking.openSettings() },
+                  ]
+                );
+              }
+            } catch (err) {
+              Alert.alert(
+                'Gagal Menghapus',
+                err instanceof Error
+                  ? err.message
+                  : 'Penghapusan dibatalkan atau izin akses terbatas.'
+              );
             }
           },
         },
@@ -174,9 +213,26 @@ export default function ItemDetailScreen() {
         items={[item]}
         onClose={() => setModalVisible(false)}
         onStart={async () => {
-          await runBatchCompression([item.id]);
+          const summary = await runBatchCompression([item.id]);
           setModalVisible(false);
-          router.back();
+          if (summary.failed > 0) {
+            Alert.alert(
+              'Kompresi Gagal',
+              summary.lastError || 'Terjadi kesalahan saat mengompresi media ini.'
+            );
+          } else if (summary.optimal > 0) {
+            Alert.alert(
+              'Sudah Optimal',
+              'Ukuran hasil kompresi hampir sama dengan file asli (≥ 95%), jadi tidak ada file duplikat yang disimpan.'
+            );
+          } else if (summary.completed > 0) {
+            const detail = summary.deleteWarning
+              ? `Hemat ${formatBytes(summary.savedBytes)}.\n\nCatatan: ${summary.deleteWarning}`
+              : `Hemat ${formatBytes(summary.savedBytes)}! File hasil kompresi sudah disimpan ke Apple Photos.`;
+            Alert.alert('Kompresi Berhasil', detail, [
+              { text: 'OK', onPress: () => router.back() },
+            ]);
+          }
         }}
       />
     </ScrollView>

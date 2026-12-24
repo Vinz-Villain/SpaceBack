@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as MediaLibrary from 'expo-media-library/legacy';
 import { useRouter } from 'expo-router';
 import { Colors, Radius, Spacing } from '../../src/theme';
 import { useShrinkStore } from '../../src/store/useShrinkStore';
@@ -30,6 +32,7 @@ export default function ReportScreen() {
     isScanning,
     scanProgress,
     error,
+    accessPrivileges,
     activePreset,
     customOptions,
     setActivePreset,
@@ -111,6 +114,40 @@ export default function ReportScreen() {
         </Pressable>
 
         {error && <Text style={styles.errorText}>{error}</Text>}
+
+        {accessPrivileges === 'limited' && (
+          <View style={styles.limitedBanner}>
+            <Ionicons name="warning-outline" size={18} color={Colors.warning} />
+            <View style={{ flex: 1, gap: 6 }}>
+              <Text style={styles.limitedText}>
+                Izin galeri saat ini <Text style={{ fontWeight: '700' }}>Terbatas</Text>. SpaceBack mungkin tidak bisa menghapus atau melihat semua foto.
+              </Text>
+              <View style={styles.limitedActions}>
+                <Pressable
+                  style={styles.limitedBtn}
+                  onPress={async () => {
+                    try {
+                      await MediaLibrary.presentPermissionsPickerAsync();
+                    } catch {
+                      // fallback to settings
+                      Linking.openSettings();
+                    }
+                  }}
+                >
+                  <Text style={styles.limitedBtnText}>Pilih Foto</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.limitedBtn, { backgroundColor: Colors.primary }]}
+                  onPress={() => Linking.openSettings()}
+                >
+                  <Text style={[styles.limitedBtnText, { color: Colors.white }]}>
+                    Izinkan Penuh
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        )}
       </View>
 
       <View style={styles.section}>
@@ -229,6 +266,35 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     textAlign: 'center',
+  },
+  limitedBanner: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    backgroundColor: Colors.warningSoft,
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    alignItems: 'flex-start',
+    width: '100%',
+  },
+  limitedText: {
+    fontSize: 12,
+    color: '#92400E',
+    lineHeight: 17,
+  },
+  limitedActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  limitedBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.white,
+  },
+  limitedBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#92400E',
   },
   section: {
     gap: Spacing.sm,

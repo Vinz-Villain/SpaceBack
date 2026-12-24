@@ -12,21 +12,21 @@ function estimateFallbackBytes(asset: LegacyAsset, isLivePhoto: boolean): number
   const pixels = Math.max(1, asset.width * asset.height);
   if (asset.mediaType === 'video') {
     const duration = Math.max(1, asset.duration || 10);
-    // Rough bitrate heuristic: 4K ~ 40 Mbps, 1080p ~ 16 Mbps, lower ~ 8 Mbps
+    // Realistic iOS HEVC/H.264 bitrate heuristic: 4K ~ 28 Mbps, 1080p ~ 12 Mbps, lower ~ 6 Mbps
     const bps =
       Math.max(asset.width, asset.height) >= 3000
-        ? 40_000_000
+        ? 28_000_000
         : Math.max(asset.width, asset.height) >= 1800
-          ? 16_000_000
-          : 8_000_000;
+          ? 12_000_000
+          : 6_000_000;
     return Math.round((bps / 8) * duration);
   }
   if (isLivePhoto) {
-    // Live Photo = HEIC still + ~3s short MOV clip
-    return Math.round(pixels * 0.45 + 4.5 * 1024 * 1024);
+    // Live Photo = HEIC still (~0.14 B/px) + short MOV clip (~2.5 MB)
+    return Math.round(pixels * 0.14 + 2.5 * 1024 * 1024);
   }
-  // Static photo estimate
-  return Math.round(Math.max(1.2 * 1024 * 1024, pixels * 0.25));
+  // Static HEIC photo estimate (~0.14 B/px => 12 MP ≈ 1.7 MB)
+  return Math.round(Math.max(400 * 1024, pixels * 0.14));
 }
 
 export interface ScanProgress {
@@ -35,11 +35,21 @@ export interface ScanProgress {
   phase: 'scanning' | 'done';
 }
 
-export async function requestGalleryPermission(): Promise<boolean> {
+export interface GalleryPermissionResult {
+  granted: boolean;
+  accessPrivileges: 'all' | 'limited' | 'none';
+}
+
+export async function requestGalleryPermission(): Promise<GalleryPermissionResult> {
   const current = await MediaLibrary.getPermissionsAsync();
-  if (current.granted) return true;
+  if (current.granted && current.accessPrivileges === 'all') {
+    return { granted: true, accessPrivileges: 'all' };
+  }
   const requested = await MediaLibrary.requestPermissionsAsync();
-  return requested.granted;
+  return {
+    granted: requested.granted,
+    accessPrivileges: requested.accessPrivileges ?? (requested.granted ? 'all' : 'none'),
+  };
 }
 
 export async function scanApplePhotosLibrary(

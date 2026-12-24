@@ -1,4 +1,4 @@
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import { Image as ImageCompressor, Video as VideoCompressor } from 'react-native-compressor';
 import { CustomPresetOptions, MediaItem, PresetId, VIDEO_PRESETS } from '../types';
@@ -21,12 +21,25 @@ export interface CompressResult {
   savedBytes: number;
   newAssetId: string | null;
   deletedOriginal: boolean;
+  deleteWarning?: string;
   errorMessage?: string;
 }
 
-async function getFileSizeBytes(uri: string): Promise<number> {
+function normalizeFileUri(uri: string): string {
+  if (!uri) return uri;
+  if (uri.startsWith('file://') || uri.startsWith('ph://')) {
+    return uri;
+  }
+  if (uri.startsWith('/')) {
+    return `file://${uri}`;
+  }
+  return uri;
+}
+
+export async function getFileSizeBytes(uri: string): Promise<number> {
   try {
-    const info = await FileSystem.getInfoAsync(uri);
+    const normalized = normalizeFileUri(uri);
+    const info = await FileSystem.getInfoAsync(normalized);
     if (info.exists && typeof (info as { size?: number }).size === 'number') {
       return (info as { size: number }).size;
     }
@@ -36,78 +49,161 @@ async function getFileSizeBytes(uri: string): Promise<number> {
   return 0;
 }
 
-async function cleanupTempFile(uri: string | null): Promise<void> {
+async function cleanupTempFile(uri: string | null | undefined): Promise<void> {
   if (!uri) return;
   try {
-    const info = await FileSystem.getInfoAsync(uri);
+    const normalized = normalizeFileUri(uri);
+    // Never delete the original PhotoKit library asset
+    if (!normalized.includes('/tmp/') && !normalized.includes('/Caches/') && !normalized.includes('/Cache/')) {
+      return;
+    }
+    const info = await FileSystem.getInfoAsync(normalized);
     if (info.exists) {
-      await FileSystem.deleteAsync(uri, { idempotent: true });
+      await FileSystem.deleteAsync(normalized, { idempotent: true });
     }
   } catch {
     // Best-effort cache cleanup
   }
 }
 
+export async function getActualAssetSizeBytes(
+  assetId: string,
+  options?: { shouldDownloadFromNetwork?: boolean }
+): Promise<{ totalBytes: number; stillBytes: number; pairedVideoBytes: number; localUri?: string }> {
+  const info = await MediaLibrary.getAssetInfoAsync(assetId, {
+    shouldDownloadFromNetwork: options?.shouldDownloadFromNetwork ?? false,
+  });
+  const localUri = info.localUri || info.uri;
+  const stillBytes = localUri ? await getFileSizeBytes(localUri) : 0;
+  let pairedVideoBytes = 0;
+
+  if (info.pairedVideoAsset?.uri) {
+    pairedVideoBytes = await getFileSizeBytes(info.pairedVideoAsset.uri);
+    // Clean up temporary paired video written by expo-media-library into tmp dir
+    await cleanupTempFile(info.pairedVideoAsset.uri);
+  }
+
+  return {
+    totalBytes: stillBytes + pairedVideoBytes,
+    stillBytes,
+    pairedVideoBytes,
+    localUri: info.localUri,
+  };
+}
+
+function getVideoLongEdgeMaxSize(
+  presetId: PresetId,
+  customOptions?: CustomPresetOptions
+): number | undefined {
+  if (presetId === 'custom') {
+    const res = customOptions?.maxResolution ?? 1080;
+    if (res === 720) return 1280;
+    if (res === 1080) return 1920;
+    if (res === 2160) return 3840;
+    return undefined;
+  }
+  return VIDEO_PRESETS[presetId].maxSize;
+}
+
+function getImageCompressParams(presetId: PresetId): { maxEdge: number; quality: number } {
+  switch (presetId) {
+    case 'max':
+      return { maxEdge: 1600, quality: 0.62 };
+    case 'keep4k':
+      return { maxEdge: 3072, quality: 0.8 };
+    case 'balanced':
+    case 'custom':
+    default:
+      return { maxEdge: 2048, quality: 0.72 };
+  }
+}
+
 export async function compressMediaItem(options: CompressOptions): Promise<CompressResult> {
   const { item, presetId, customOptions, deleteOriginal, onProgress } = options;
   let outputUri: string | null = null;
+  let pairedVideoTempUri: string | null = null;
 
   try {
     onProgress?.(0.05);
 
+    // Ensure full read/write permission before attempting compression + save
+    const perm = await MediaLibrary.getPermissionsAsync();
+    if (!perm.granted) {
+      throw new Error(
+        'Izin akses Apple Photos belum diberikan. Buka Pengaturan iPhone → SpaceBack → Foto → Pilih "Akses Penuh".'
+      );
+    }
+
     // Fetch localUri so iCloud assets are downloaded and actual byte size is known
-    const assetInfo = await MediaLibrary.getAssetInfoAsync(item.id);
-    const sourceUri = assetInfo.localUri || assetInfo.uri || item.uri;
+    const assetInfo = await MediaLibrary.getAssetInfoAsync(item.id, {
+      shouldDownloadFromNetwork: true,
+    });
+    const rawSourceUri = assetInfo.localUri || assetInfo.uri || item.uri;
+    if (!rawSourceUri) {
+      throw new Error('File lokal tidak ditemukan (mungkin gagal diunduh dari iCloud).');
+    }
+    const sourceUri = normalizeFileUri(rawSourceUri);
+
+    const stillOriginalBytes = await getFileSizeBytes(sourceUri);
+    let pairedVideoBytes = 0;
+    if (assetInfo.pairedVideoAsset?.uri) {
+      pairedVideoTempUri = assetInfo.pairedVideoAsset.uri;
+      pairedVideoBytes = await getFileSizeBytes(pairedVideoTempUri);
+    }
     const actualOriginalBytes =
-      (await getFileSizeBytes(sourceUri)) || item.fileSizeBytes;
+      stillOriginalBytes + pairedVideoBytes || item.fileSizeBytes;
 
     onProgress?.(0.15);
 
     if (item.category === 'video') {
-      const preset = presetId === 'custom' ? null : VIDEO_PRESETS[presetId];
-      const maxSize =
-        presetId === 'custom'
-          ? customOptions?.maxResolution && customOptions.maxResolution > 0
-            ? customOptions.maxResolution
-            : undefined
-          : preset?.maxSize;
+      const maxSize = getVideoLongEdgeMaxSize(presetId, customOptions);
 
+      // Use adaptive bitrate (bitrate omitted) so react-native-compressor
+      // automatically scales below 95% of source bitrate instead of inflating small videos.
+      const isMax = presetId === 'max';
       outputUri = await VideoCompressor.compress(
         sourceUri,
         {
-          compressionMethod: 'manual',
+          compressionMethod: isMax ? 'auto' : 'manual',
           maxSize,
-          bitrate:
-            presetId === 'max'
-              ? 1_800_000
-              : presetId === 'keep4k'
-                ? 10_000_000
-                : 3_500_000,
+          progressDivider: 1,
+          minimumFileSizeForCompress: 0,
         },
         (progress) => {
-          onProgress?.(0.15 + progress * 0.7);
+          onProgress?.(0.15 + Math.max(0, Math.min(1, progress)) * 0.7);
         }
       );
     } else {
-      // Static Photo or Live Photo (still image extracted -> drops video clip for Live Photos)
-      const shortEdge = Math.min(item.width, item.height);
-      const targetMaxEdge = shortEdge > 2160 ? 2160 : undefined;
-      const quality = presetId === 'max' ? 0.72 : presetId === 'keep4k' ? 0.85 : 0.8;
+      // Static Photo or Live Photo (extracts still JPEG -> drops paired MOV clip)
+      const { maxEdge, quality } = getImageCompressParams(presetId);
 
       outputUri = await ImageCompressor.compress(sourceUri, {
         compressionMethod: 'manual',
-        maxWidth: targetMaxEdge,
-        maxHeight: targetMaxEdge,
+        maxWidth: maxEdge,
+        maxHeight: maxEdge,
         quality,
+        output: 'jpg',
       });
       onProgress?.(0.85);
     }
 
-    const compressedBytes = await getFileSizeBytes(outputUri);
+    if (!outputUri) {
+      throw new Error('Engine kompresi tidak menghasilkan file keluaran.');
+    }
+
+    const normalizedOutputUri = normalizeFileUri(outputUri);
+    const compressedBytes = await getFileSizeBytes(normalizedOutputUri);
+
+    if (compressedBytes === 0) {
+      throw new Error(
+        `File hasil kompresi tidak dapat dibaca (${normalizedOutputUri}).`
+      );
+    }
 
     // Safety check: if compressed result is >= 95% of original, cancel & mark optimal
-    if (compressedBytes === 0 || compressedBytes >= actualOriginalBytes * SAFETY_CHECK_RATIO) {
-      await cleanupTempFile(outputUri);
+    if (compressedBytes >= actualOriginalBytes * SAFETY_CHECK_RATIO) {
+      await cleanupTempFile(normalizedOutputUri);
+      await cleanupTempFile(pairedVideoTempUri);
       await insertCompressionRecord({
         assetId: item.id,
         newAssetId: null,
@@ -132,21 +228,30 @@ export async function compressMediaItem(options: CompressOptions): Promise<Compr
     }
 
     // Save compressed asset to Apple Photos
-    const savedAsset = await MediaLibrary.createAssetAsync(outputUri);
+    const savedAsset = await MediaLibrary.createAssetAsync(normalizedOutputUri);
     let didDeleteOriginal = false;
+    let deleteWarning: string | undefined;
 
     if (deleteOriginal) {
       try {
-        await MediaLibrary.deleteAssetsAsync([item.id]);
-        didDeleteOriginal = true;
-      } catch {
-        // User may cancel the iOS system deletion confirmation dialog
+        const deleted = await MediaLibrary.deleteAssetsAsync([item.id]);
+        didDeleteOriginal = Boolean(deleted);
+        if (!deleted) {
+          deleteWarning =
+            'Hasil kompresi sudah disimpan, namun file asli belum terhapus (dibatalkan atau izin terbatas).';
+        }
+      } catch (delErr) {
         didDeleteOriginal = false;
+        deleteWarning =
+          delErr instanceof Error
+            ? `Hasil kompresi tersimpan, namun gagal menghapus asli: ${delErr.message}`
+            : 'Hasil kompresi tersimpan, namun gagal menghapus file asli.';
       }
     }
 
-    // Always clean temporary cache file after each item
-    await cleanupTempFile(outputUri);
+    // Always clean temporary cache files after each item
+    await cleanupTempFile(normalizedOutputUri);
+    await cleanupTempFile(pairedVideoTempUri);
 
     const savedBytes = Math.max(0, actualOriginalBytes - compressedBytes);
 
@@ -172,10 +277,28 @@ export async function compressMediaItem(options: CompressOptions): Promise<Compr
       savedBytes,
       newAssetId: savedAsset.id,
       deletedOriginal: didDeleteOriginal,
+      deleteWarning,
     };
   } catch (err) {
     await cleanupTempFile(outputUri);
+    await cleanupTempFile(pairedVideoTempUri);
     const errorMessage = err instanceof Error ? err.message : 'Kompresi gagal';
+    try {
+      await insertCompressionRecord({
+        assetId: item.id,
+        newAssetId: null,
+        filename: item.filename,
+        category: item.category === 'skipped' ? 'photo' : item.category,
+        presetId,
+        originalBytes: item.fileSizeBytes,
+        compressedBytes: item.fileSizeBytes,
+        savedBytes: 0,
+        deletedOriginal: false,
+        status: 'failed',
+      });
+    } catch {
+      // ignore db log error
+    }
     return {
       status: 'failed',
       originalBytes: item.fileSizeBytes,

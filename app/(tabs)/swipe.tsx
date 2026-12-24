@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import * as MediaLibrary from 'expo-media-library/legacy';
@@ -45,10 +45,26 @@ export default function SwipeScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await MediaLibrary.deleteAssetsAsync([current.id]);
-              removeItemFromList(current.id);
-            } catch {
-              // User cancelled system prompt
+              const deleted = await MediaLibrary.deleteAssetsAsync([current.id]);
+              if (deleted) {
+                removeItemFromList(current.id);
+              } else {
+                Alert.alert(
+                  'Tidak Terhapus',
+                  'iOS tidak menghapus media ini. Pastikan izin Foto diatur ke "Akses Penuh" di Pengaturan iPhone.',
+                  [
+                    { text: 'Tutup', style: 'cancel' },
+                    { text: 'Buka Pengaturan', onPress: () => Linking.openSettings() },
+                  ]
+                );
+              }
+            } catch (err) {
+              Alert.alert(
+                'Gagal Menghapus',
+                err instanceof Error
+                  ? err.message
+                  : 'Penghapusan dibatalkan atau izin akses terbatas.'
+              );
             }
           },
         },
@@ -146,8 +162,24 @@ export default function SwipeScreen() {
         items={[current]}
         onClose={() => setModalVisible(false)}
         onStart={async () => {
-          await runBatchCompression([current.id]);
+          const summary = await runBatchCompression([current.id]);
           setModalVisible(false);
+          if (summary.failed > 0) {
+            Alert.alert(
+              'Kompresi Gagal',
+              summary.lastError || 'Terjadi kesalahan saat mengompresi media ini.'
+            );
+          } else if (summary.optimal > 0) {
+            Alert.alert(
+              'Sudah Optimal',
+              'Ukuran hasil kompresi ≥ 95% dari file asli, sehingga tidak disimpan agar tidak boros memori.'
+            );
+          } else if (summary.completed > 0) {
+            const detail = summary.deleteWarning
+              ? `Hemat ${formatBytes(summary.savedBytes)}.\n\nCatatan: ${summary.deleteWarning}`
+              : `Hemat ${formatBytes(summary.savedBytes)}! File hasil kompresi sudah tersimpan di Apple Photos.`;
+            Alert.alert('Kompresi Berhasil', detail);
+          }
         }}
       />
     </View>
