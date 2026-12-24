@@ -1,0 +1,33 @@
+{
+  "name": "SpaceBack Source",
+  "identifier": "com.spaceback.source",
+  "sourceURL": "https://vinz-villain.github.io/SpaceBack/altstore-source.json",
+  "apps": [
+    {
+      "name": "SpaceBack",
+      "bundleIdentifier": "com.spaceback.mediashrinker",
+      "developerName": "Vinz-Villain",
+      "subtitle": "Legakan Memori iPhone Tanpa Upload ke Cloud",
+      "localizedDescription": "SpaceBack memindai galeri Apple Photos, mengurutkan file terbesar, dan mengompresi foto, video, serta Live Photos 100% langsung di perangkat (on-device).",
+      "iconURL": "https://raw.githubusercontent.com/Vinz-Villain/SpaceBack/main/assets/icon.png",
+      "tintColor": "0066FF",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-24",
+          "localizedDescription": "Rilis perdana SpaceBack: Auto-scan Apple Photos, kompresi foto/video/Live Photos on-device, preset terpisah, filter urutan, dan riwayat SQLite.",
+          "downloadURL": "https://github.com/Vinz-Villain/SpaceBack/releases/download/v1.0.0/SpaceBack-unsigned.ipa",
+          "minOSVersion": "15.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSPhotoLibraryUsageDescription": "Memindai ukuran foto, video, dan Live Photos serta mengompresinya langsung di perangkat.",
+          "NSPhotoLibraryAddUsageDescription": "Menyimpan hasil kompresi foto dan video ke galeri Apple Photos."
+        }
+      }
+    }
+  ]
+}
