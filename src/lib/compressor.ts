@@ -1,5 +1,5 @@
 import * as FileSystem from 'expo-file-system';
-import * as MediaLibrary from 'expo-media-library';
+import * as MediaLibrary from 'expo-media-library/legacy';
 import { Image as ImageCompressor, Video as VideoCompressor } from 'react-native-compressor';
 import { CustomPresetOptions, MediaItem, PresetId, VIDEO_PRESETS } from '../types';
 import { insertCompressionRecord } from './storage';

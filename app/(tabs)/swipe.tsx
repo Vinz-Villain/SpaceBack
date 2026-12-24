@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import * as MediaLibrary from 'expo-media-library';
+import * as MediaLibrary from 'expo-media-library/legacy';
 import { Colors, Radius, Spacing } from '../../src/theme';
 import { useShrinkStore } from '../../src/store/useShrinkStore';
 import { CompressionModal } from '../../src/components/CompressionModal';
