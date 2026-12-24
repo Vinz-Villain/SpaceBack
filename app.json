@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "SpaceBack",
+    "slug": "spaceback",
+    "scheme": "spaceback",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.spaceback.mediashrinker",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "SpaceBack membutuhkan akses galeri Apple Photos untuk memindai ukuran foto, video, dan Live Photos serta mengompresinya langsung di perangkat.",
+        "NSPhotoLibraryAddUsageDescription": "SpaceBack membutuhkan izin untuk menyimpan hasil kompresi foto dan video ke galeri Apple Photos."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "SpaceBack membutuhkan akses galeri Apple Photos untuk memindai dan mengompresi media langsung di perangkat.",
+          "savePhotosPermission": "SpaceBack membutuhkan izin untuk menyimpan hasil kompresi ke galeri Apple Photos.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
+      "expo-sqlite",
+      "expo-image",
+      "react-native-compressor"
+    ]
+  }
+}

@@ -1,0 +1,102 @@
+export type MediaCategory = 'video' | 'photo' | 'livePhoto' | 'skipped';
+
+export type PresetId = 'max' | 'balanced' | 'keep4k' | 'custom';
+
+export interface VideoPresetConfig {
+  id: PresetId;
+  label: string;
+  shortLabel: string;
+  description: string;
+  maxSize?: number; // short edge or max dimension
+  fps: 24 | 30 | 60 | null; // null = keep original
+  codec: 'hevc' | 'h264';
+  estimatedSavingsRatio: number; // e.g. 0.68 means ~68% smaller
+  badge?: string;
+}
+
+export interface CustomPresetOptions {
+  maxResolution: 720 | 1080 | 2160 | 0; // 0 = original
+  fps: 24 | 30 | 60;
+  codec: 'hevc' | 'h264';
+}
+
+export interface MediaItem {
+  id: string;
+  filename: string;
+  uri: string;
+  mediaType: 'video' | 'photo';
+  isLivePhoto: boolean;
+  isPortrait: boolean;
+  category: MediaCategory;
+  skipReason?: 'already_compressed' | 'too_small' | 'optimal' | 'unsupported';
+  width: number;
+  height: number;
+  duration: number; // seconds (0 for photo)
+  creationTime: number; // ms epoch
+  fileSizeBytes: number;
+  isSizeEstimated: boolean; // true if iCloud asset size not yet downloaded
+}
+
+export interface CompressionRecord {
+  id: number;
+  assetId: string;
+  newAssetId: string | null;
+  filename: string;
+  category: 'video' | 'photo' | 'livePhoto';
+  presetId: PresetId;
+  originalBytes: number;
+  compressedBytes: number;
+  savedBytes: number;
+  deletedOriginal: boolean;
+  status: 'completed' | 'optimal' | 'failed';
+  createdAt: number;
+}
+
+export interface QueueItemState {
+  assetId: string;
+  filename: string;
+  status: 'pending' | 'processing' | 'done' | 'optimal' | 'error';
+  progress: number; // 0..1
+  errorMessage?: string;
+}
+
+export interface CategorySummary {
+  category: MediaCategory;
+  count: number;
+  totalBytes: number;
+  estimatedSavedBytes: number;
+}
+
+export const VIDEO_PRESETS: Record<Exclude<PresetId, 'custom'>, VideoPresetConfig> = {
+  max: {
+    id: 'max',
+    label: 'Maks.',
+    shortLabel: 'Maks.',
+    description: 'Max 720p, 30 fps, HEVC — hemat ruang maksimal.',
+    maxSize: 720,
+    fps: 30,
+    codec: 'hevc',
+    estimatedSavingsRatio: 0.83,
+  },
+  balanced: {
+    id: 'balanced',
+    label: 'Seimbang',
+    shortLabel: 'Seimbang',
+    description: 'Max 1080p, 30 fps, HEVC — kualitas tinggi & hemat.',
+    maxSize: 1080,
+    fps: 30,
+    codec: 'hevc',
+    estimatedSavingsRatio: 0.67,
+    badge: 'Disarankan',
+  },
+  keep4k: {
+    id: 'keep4k',
+    label: 'Tetap 4K',
+    shortLabel: '4K',
+    description: 'Resolusi asli, HEVC — tajam seperti aslinya.',
+    maxSize: 2160,
+    fps: null,
+    codec: 'hevc',
+    estimatedSavingsRatio: 0.58,
+  },
+};
