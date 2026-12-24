@@ -136,7 +136,26 @@ export default function ItemDetailScreen() {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      <Image source={{ uri: item.uri }} style={styles.preview} contentFit="cover" />
+      <View style={styles.previewWrap}>
+        <Image source={{ uri: item.uri }} style={styles.preview} contentFit="cover" />
+        <View style={styles.previewBadge}>
+          <Ionicons
+            name={
+              item.category === 'video'
+                ? 'videocam'
+                : item.isLivePhoto
+                  ? 'radio-button-on'
+                  : 'image'
+            }
+            size={13}
+            color={Colors.white}
+          />
+          <Text style={styles.previewBadgeText}>
+            {getCategoryLabel(item.category)}
+            {item.duration > 0 ? ` • ${formatDuration(item.duration)}` : ''}
+          </Text>
+        </View>
+      </View>
 
       <View style={styles.metaCard}>
         <View style={styles.titleRow}>
@@ -170,12 +189,19 @@ export default function ItemDetailScreen() {
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Simulasi Preset</Text>
+        <Text style={styles.sectionTitle}>
+          {item.category === 'video'
+            ? 'Preset Kompresi Video'
+            : item.category === 'livePhoto'
+              ? 'Preset Kompresi Live Photo'
+              : 'Preset Kompresi Foto'}
+        </Text>
         <PresetSelector
           activePreset={activePreset}
           customOptions={customOptions}
           onSelectPreset={setActivePreset}
           onUpdateCustom={setCustomOptions}
+          mediaType={item.category === 'skipped' ? item.mediaType : item.category}
         />
       </View>
 
@@ -268,11 +294,32 @@ const styles = StyleSheet.create({
     gap: Spacing.lg,
     paddingBottom: 32,
   },
+  previewWrap: {
+    position: 'relative',
+    borderRadius: Radius.xl,
+    overflow: 'hidden',
+  },
   preview: {
     width: '100%',
     height: 280,
-    borderRadius: Radius.xl,
     backgroundColor: Colors.surfaceAlt,
+  },
+  previewBadge: {
+    position: 'absolute',
+    top: Spacing.md,
+    left: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.pill,
+  },
+  previewBadgeText: {
+    color: Colors.white,
+    fontSize: 12,
+    fontWeight: '700',
   },
   metaCard: {
     backgroundColor: Colors.surface,
@@ -314,7 +361,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   metaBox: {
-    width: '48%',
+    flexBasis: '48%',
+    flexGrow: 1,
     backgroundColor: Colors.white,
     borderRadius: Radius.sm,
     padding: Spacing.sm,

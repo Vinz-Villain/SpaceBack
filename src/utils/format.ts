@@ -37,21 +37,20 @@ export function getSavingsRatio(
   }
   if (item.category === 'photo') {
     if (presetId === 'max') return 0.65;
-    if (presetId === 'balanced') return 0.52;
-    return 0.35;
+    if (presetId === 'balanced') return 0.5;
+    return 0.32;
   }
   // Video
   if (presetId !== 'custom') {
     return VIDEO_PRESETS[presetId].estimatedSavingsRatio;
   }
   if (!customOptions) return 0.6;
-  let ratio = 0.55;
-  if (customOptions.maxResolution === 720) ratio = 0.82;
-  else if (customOptions.maxResolution === 1080) ratio = 0.66;
-  else if (customOptions.maxResolution === 2160) ratio = 0.56;
+  let ratio = 0.6;
+  if (customOptions.maxResolution === 720) ratio = 0.78;
+  else if (customOptions.maxResolution === 1080) ratio = 0.62;
+  else if (customOptions.maxResolution === 2160) ratio = 0.48;
   if (customOptions.fps === 24) ratio += 0.04;
-  if (customOptions.codec === 'h264') ratio -= 0.08;
-  return Math.max(0.2, Math.min(0.88, ratio));
+  return Math.max(0.2, Math.min(0.85, ratio));
 }
 
 export function estimateCompressedBytes(

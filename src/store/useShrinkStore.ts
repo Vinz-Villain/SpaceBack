@@ -6,6 +6,7 @@ import {
   MediaItem,
   PresetId,
   QueueItemState,
+  SortOrder,
 } from '../types';
 import { compressMediaItem } from '../lib/compressor';
 import { requestGalleryPermission, scanApplePhotosLibrary } from '../lib/galleryScanner';
@@ -39,6 +40,7 @@ interface ShrinkState {
 
   selectedIds: string[];
   listFilter: 'all' | 'video' | 'photo' | 'livePhoto';
+  listSort: SortOrder;
 
   // Sequential queue worker state
   queue: QueueItemState[];
@@ -54,6 +56,7 @@ interface ShrinkState {
   setCustomOptions: (opts: Partial<CustomPresetOptions>) => void;
   setDeleteOriginal: (val: boolean) => void;
   setListFilter: (filter: 'all' | 'video' | 'photo' | 'livePhoto') => void;
+  setListSort: (sort: SortOrder) => void;
   toggleSelectId: (id: string) => void;
   clearSelection: () => void;
   selectAllFiltered: (ids: string[]) => void;
@@ -90,6 +93,7 @@ export const useShrinkStore = create<ShrinkState>((set, get) => ({
 
   selectedIds: [],
   listFilter: 'all',
+  listSort: 'largest',
 
   queue: [],
   isCompressing: false,
@@ -103,6 +107,7 @@ export const useShrinkStore = create<ShrinkState>((set, get) => ({
     set((state) => ({ customOptions: { ...state.customOptions, ...opts } })),
   setDeleteOriginal: (val) => set({ deleteOriginal: val }),
   setListFilter: (filter) => set({ listFilter: filter }),
+  setListSort: (sort) => set({ listSort: sort }),
 
   toggleSelectId: (id) =>
     set((state) => ({

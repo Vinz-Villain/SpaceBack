@@ -21,12 +21,13 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: Colors.background },
         }}
       >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Kembali' }} />
         <Stack.Screen
           name="item/[id]"
           options={{
             headerShown: true,
             title: 'Detail Media',
+            headerBackTitle: 'Kembali',
             headerTintColor: Colors.primary,
             headerStyle: { backgroundColor: Colors.background },
             headerTitleStyle: { color: Colors.text, fontWeight: '700' },

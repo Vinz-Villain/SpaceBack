@@ -28,12 +28,20 @@ const FILTERS = [
   { key: 'livePhoto', label: 'Live Photos' },
 ] as const;
 
+const SORT_OPTIONS = [
+  { key: 'largest', label: 'Terbesar', icon: 'bar-chart-outline' as const },
+  { key: 'newest', label: 'Terbaru', icon: 'arrow-down-outline' as const },
+  { key: 'oldest', label: 'Terlama', icon: 'arrow-up-outline' as const },
+] as const;
+
 export default function ListScreen() {
   const router = useRouter();
   const {
     items,
     listFilter,
     setListFilter,
+    listSort,
+    setListSort,
     selectedIds,
     toggleSelectId,
     clearSelection,
@@ -46,12 +54,21 @@ export default function ListScreen() {
   const [modalVisible, setModalVisible] = useState(false);
 
   const filteredItems = useMemo(() => {
-    return items.filter((item) => {
+    const filtered = items.filter((item) => {
       if (item.category === 'skipped') return false;
       if (listFilter === 'all') return true;
       return item.category === listFilter;
     });
-  }, [items, listFilter]);
+    const sorted = [...filtered];
+    if (listSort === 'largest') {
+      sorted.sort((a, b) => b.fileSizeBytes - a.fileSizeBytes);
+    } else if (listSort === 'newest') {
+      sorted.sort((a, b) => b.creationTime - a.creationTime);
+    } else {
+      sorted.sort((a, b) => a.creationTime - b.creationTime);
+    }
+    return sorted;
+  }, [items, listFilter, listSort]);
 
   const selectedItems = useMemo(
     () => items.filter((i) => selectedIds.includes(i.id)),
@@ -110,6 +127,29 @@ export default function ListScreen() {
             >
               <Text style={[styles.filterText, active && styles.filterTextActive]}>
                 {f.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View style={styles.sortBar}>
+        <Text style={styles.sortLabel}>Urutkan:</Text>
+        {SORT_OPTIONS.map((opt) => {
+          const active = listSort === opt.key;
+          return (
+            <Pressable
+              key={opt.key}
+              onPress={() => setListSort(opt.key)}
+              style={[styles.sortChip, active && styles.sortChipActive]}
+            >
+              <Ionicons
+                name={opt.icon}
+                size={12}
+                color={active ? Colors.primary : Colors.textSecondary}
+              />
+              <Text style={[styles.sortText, active && styles.sortTextActive]}>
+                {opt.label}
               </Text>
             </Pressable>
           );
@@ -232,6 +272,43 @@ const styles = StyleSheet.create({
   },
   filterTextActive: {
     color: Colors.white,
+  },
+  sortBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.sm,
+    gap: 6,
+  },
+  sortLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textMuted,
+    marginRight: 2,
+  },
+  sortChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.white,
+  },
+  sortChipActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primarySoft,
+  },
+  sortText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  sortTextActive: {
+    color: Colors.primary,
   },
   subHeader: {
     flexDirection: 'row',

@@ -2,6 +2,18 @@ export type MediaCategory = 'video' | 'photo' | 'livePhoto' | 'skipped';
 
 export type PresetId = 'max' | 'balanced' | 'keep4k' | 'custom';
 
+export type SortOrder = 'largest' | 'newest' | 'oldest';
+
+export interface PhotoPresetConfig {
+  id: Exclude<PresetId, 'custom'>;
+  label: string;
+  shortLabel: string;
+  description: string;
+  maxEdge: number;
+  quality: number;
+  badge?: string;
+}
+
 export interface VideoPresetConfig {
   id: PresetId;
   label: string;
@@ -98,5 +110,33 @@ export const VIDEO_PRESETS: Record<Exclude<PresetId, 'custom'>, VideoPresetConfi
     fps: null,
     codec: 'h264',
     estimatedSavingsRatio: 0.48,
+  },
+};
+
+export const PHOTO_PRESETS: Record<Exclude<PresetId, 'custom'>, PhotoPresetConfig> = {
+  max: {
+    id: 'max',
+    label: 'Maks.',
+    shortLabel: 'Maks.',
+    description: 'Maks. 1600 px, kualitas JPEG 62% — hemat ruang maksimal.',
+    maxEdge: 1600,
+    quality: 0.62,
+  },
+  balanced: {
+    id: 'balanced',
+    label: 'Seimbang',
+    shortLabel: 'Seimbang',
+    description: 'Maks. 2048 px, kualitas JPEG 72% — tetap tajam & ringan.',
+    maxEdge: 2048,
+    quality: 0.72,
+    badge: 'Disarankan',
+  },
+  keep4k: {
+    id: 'keep4k',
+    label: 'Tajam',
+    shortLabel: 'Tajam',
+    description: 'Maks. 3072 px, kualitas JPEG 80% — detail tinggi.',
+    maxEdge: 3072,
+    quality: 0.8,
   },
 };

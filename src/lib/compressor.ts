@@ -1,7 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import { Image as ImageCompressor, Video as VideoCompressor } from 'react-native-compressor';
-import { CustomPresetOptions, MediaItem, PresetId, VIDEO_PRESETS } from '../types';
+import { CustomPresetOptions, MediaItem, PHOTO_PRESETS, PresetId, VIDEO_PRESETS } from '../types';
 import { insertCompressionRecord } from './storage';
 
 const SAFETY_CHECK_RATIO = 0.95; // Cancel if compressed file is >= 95% of original
@@ -106,16 +106,10 @@ function getVideoLongEdgeMaxSize(
 }
 
 function getImageCompressParams(presetId: PresetId): { maxEdge: number; quality: number } {
-  switch (presetId) {
-    case 'max':
-      return { maxEdge: 1600, quality: 0.62 };
-    case 'keep4k':
-      return { maxEdge: 3072, quality: 0.8 };
-    case 'balanced':
-    case 'custom':
-    default:
-      return { maxEdge: 2048, quality: 0.72 };
-  }
+  const key: Exclude<PresetId, 'custom'> =
+    presetId === 'custom' ? 'balanced' : presetId;
+  const preset = PHOTO_PRESETS[key];
+  return { maxEdge: preset.maxEdge, quality: preset.quality };
 }
 
 export async function compressMediaItem(options: CompressOptions): Promise<CompressResult> {
@@ -157,22 +151,40 @@ export async function compressMediaItem(options: CompressOptions): Promise<Compr
 
     if (item.category === 'video') {
       const maxSize = getVideoLongEdgeMaxSize(presetId, customOptions);
-
-      // Use adaptive bitrate (bitrate omitted) so react-native-compressor
-      // automatically scales below 95% of source bitrate instead of inflating small videos.
       const isMax = presetId === 'max';
-      outputUri = await VideoCompressor.compress(
-        sourceUri,
-        {
-          compressionMethod: isMax ? 'auto' : 'manual',
-          maxSize,
-          progressDivider: 1,
-          minimumFileSizeForCompress: 0,
-        },
-        (progress) => {
-          onProgress?.(0.15 + Math.max(0, Math.min(1, progress)) * 0.7);
+      const compressOptions = {
+        compressionMethod: (isMax ? 'auto' : 'manual') as 'auto' | 'manual',
+        maxSize,
+        progressDivider: 1,
+        minimumFileSizeForCompress: 0,
+      };
+      const progressCb = (progress: number) => {
+        onProgress?.(0.15 + Math.max(0, Math.min(1, progress)) * 0.7);
+      };
+
+      // On iOS, passing ph://<localIdentifier> forces VideoMain.swift to export
+      // via PHImageManager (works for DCIM sandbox, iCloud, and Slow-Mo videos)
+      // instead of failing with "Invalid video URL, no track found".
+      const phUri = item.uri.startsWith('ph://') ? item.uri : `ph://${item.id}`;
+      try {
+        outputUri = await VideoCompressor.compress(phUri, compressOptions, progressCb);
+      } catch (phErr) {
+        // Fallback: copy localUri into app cacheDirectory and retry from readable local file
+        const ext = (item.filename.split('.').pop() || 'mp4').toLowerCase();
+        const tempCopyUri = `${FileSystem.cacheDirectory}sb_in_${Date.now()}.${ext}`;
+        try {
+          await FileSystem.copyAsync({ from: sourceUri, to: tempCopyUri });
+          outputUri = await VideoCompressor.compress(
+            normalizeFileUri(tempCopyUri),
+            compressOptions,
+            progressCb
+          );
+          await cleanupTempFile(tempCopyUri);
+        } catch {
+          await cleanupTempFile(tempCopyUri);
+          throw phErr;
         }
-      );
+      }
     } else {
       // Static Photo or Live Photo (extracts still JPEG -> drops paired MOV clip)
       const { maxEdge, quality } = getImageCompressParams(presetId);

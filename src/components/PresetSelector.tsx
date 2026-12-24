@@ -1,32 +1,49 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Colors, Radius, Spacing } from '../theme';
-import { CustomPresetOptions, PresetId, VIDEO_PRESETS } from '../types';
+import { CustomPresetOptions, PHOTO_PRESETS, PresetId, VIDEO_PRESETS } from '../types';
 
 interface PresetSelectorProps {
   activePreset: PresetId;
   customOptions: CustomPresetOptions;
   onSelectPreset: (preset: PresetId) => void;
   onUpdateCustom: (opts: Partial<CustomPresetOptions>) => void;
+  mediaType?: 'video' | 'photo' | 'livePhoto';
   compact?: boolean;
 }
 
-const PRESET_ORDER: PresetId[] = ['max', 'balanced', 'keep4k', 'custom'];
+const VIDEO_PRESET_ORDER: PresetId[] = ['max', 'balanced', 'keep4k', 'custom'];
+const PHOTO_PRESET_ORDER: Exclude<PresetId, 'custom'>[] = ['max', 'balanced', 'keep4k'];
 
 export function PresetSelector({
   activePreset,
   customOptions,
   onSelectPreset,
   onUpdateCustom,
+  mediaType = 'video',
   compact = false,
 }: PresetSelectorProps) {
+  const isPhotoMode = mediaType === 'photo' || mediaType === 'livePhoto';
+  const effectivePreset: PresetId =
+    isPhotoMode && activePreset === 'custom' ? 'balanced' : activePreset;
+  const presetOrder = isPhotoMode ? PHOTO_PRESET_ORDER : VIDEO_PRESET_ORDER;
+
   return (
     <View style={styles.wrapper}>
       <View style={styles.pillRow}>
-        {PRESET_ORDER.map((id) => {
-          const isActive = activePreset === id;
-          const label = id === 'custom' ? 'Khusus' : VIDEO_PRESETS[id].shortLabel;
-          const badge = id !== 'custom' ? VIDEO_PRESETS[id].badge : undefined;
+        {presetOrder.map((id) => {
+          const isActive = effectivePreset === id;
+          const label = isPhotoMode
+            ? PHOTO_PRESETS[id as Exclude<PresetId, 'custom'>].shortLabel
+            : id === 'custom'
+              ? 'Khusus'
+              : VIDEO_PRESETS[id].shortLabel;
+          const badge =
+            id !== 'custom'
+              ? isPhotoMode
+                ? PHOTO_PRESETS[id].badge
+                : VIDEO_PRESETS[id].badge
+              : undefined;
           return (
             <Pressable
               key={id}
@@ -48,13 +65,19 @@ export function PresetSelector({
 
       {!compact && (
         <Text style={styles.description}>
-          {activePreset === 'custom'
-            ? `Custom: ${customOptions.maxResolution === 0 ? 'Resolusi Asli' : `${customOptions.maxResolution}p`} • ${customOptions.fps} fps • ${customOptions.codec.toUpperCase()}`
-            : VIDEO_PRESETS[activePreset].description}
+          {isPhotoMode
+            ? `${PHOTO_PRESETS[effectivePreset as Exclude<PresetId, 'custom'>].description}${
+                mediaType === 'livePhoto'
+                  ? ' Klip gerak & suara Live Photo akan dihapus.'
+                  : ''
+              }`
+            : effectivePreset === 'custom'
+              ? `Custom: ${customOptions.maxResolution === 0 ? 'Resolusi Asli' : `${customOptions.maxResolution}p`} • ${customOptions.fps} fps • ${customOptions.codec.toUpperCase()}`
+              : VIDEO_PRESETS[effectivePreset].description}
         </Text>
       )}
 
-      {activePreset === 'custom' && (
+      {!isPhotoMode && effectivePreset === 'custom' && (
         <View style={styles.customPanel}>
           <Text style={styles.customLabel}>Resolusi Maksimum</Text>
           <View style={styles.optionRow}>

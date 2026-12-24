@@ -96,9 +96,37 @@ export default function HistoryScreen() {
                   {formatDate(item.createdAt)}
                 </Text>
               </View>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>
-                  {item.status === 'optimal' ? 'Optimal' : `-${pct}%`}
+              <View
+                style={[
+                  styles.badge,
+                  {
+                    backgroundColor:
+                      item.status === 'completed'
+                        ? Colors.successSoft
+                        : item.status === 'optimal'
+                          ? Colors.primarySoft
+                          : Colors.dangerSoft,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.badgeText,
+                    {
+                      color:
+                        item.status === 'completed'
+                          ? Colors.success
+                          : item.status === 'optimal'
+                            ? Colors.primary
+                            : Colors.danger,
+                    },
+                  ]}
+                >
+                  {item.status === 'optimal'
+                    ? 'Optimal'
+                    : item.status === 'failed'
+                      ? 'Gagal'
+                      : `-${pct}%`}
                 </Text>
               </View>
             </View>
@@ -195,15 +223,13 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   badge: {
-    backgroundColor: Colors.surface,
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: Radius.pill,
   },
   badgeText: {
     fontSize: 11,
     fontWeight: '700',
-    color: Colors.primary,
   },
   emptyBox: {
     alignItems: 'center',

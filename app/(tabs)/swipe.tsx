@@ -94,7 +94,16 @@ export default function SwipeScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.counterText}>
-        {candidates.length} media tersisa • diurutkan dari ukuran terbesar
+        {candidates.length} media tersisa • Preset:{' '}
+        <Text style={{ color: Colors.primary, fontWeight: '700' }}>
+          {activePreset === 'max'
+            ? 'Maks.'
+            : activePreset === 'balanced'
+              ? 'Seimbang'
+              : activePreset === 'keep4k'
+                ? '4K / Tajam'
+                : 'Khusus'}
+        </Text>
       </Text>
 
       <View style={styles.card}>
